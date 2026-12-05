@@ -10,36 +10,32 @@ fn run(data: String) -> i32 {
     let input: Vec<_> = data.lines().collect();
     let mut count = 0;
     for line in &input {
-        for size in 1..=line.len() {
-            let mut pattern: String = line[..size].to_string();
-            let repeat_count = line.len().div_ceil(pattern.len());
+        for pattern_length in 1..=line.len() {
+            let mut pattern_chars: Vec<char> = line[..pattern_length].chars().collect();
+            let repeat_count = line.len().div_ceil(pattern_length);
             let mut matches = true;
-            for c in 0..repeat_count {
-                let offset = c * pattern.len();
-                let end = (offset + pattern.len()).min(line.len());
-                let chunk = &line[offset..end];
-                let pattern_snapshot: Vec<char> = pattern.chars().collect();
-                let mut pattern_chars = pattern_snapshot.clone();
-                for (index, c) in chunk.chars().enumerate() {
-                    let pattern_index = (offset + index) % pattern_snapshot.len();
-                    let c1 = pattern_snapshot[pattern_index];
-                    if c != '?' {
-                        if c1 == '?' {
-                            pattern_chars[pattern_index] = c;
-                        } else if c1 != c {
+            for chunk_index in 0..repeat_count {
+                let offset = chunk_index * pattern_length;
+                let end = (offset + pattern_length).min(line.len());
+                for (index, c) in line[offset..end].chars().enumerate() {
+                    if c == '?' {
+                        continue;
+                    }
+                    match pattern_chars[index] {
+                        '?' => pattern_chars[index] = c,
+                        c1 if c1 != c => {
                             matches = false;
                             break;
                         }
-                    }
-                    if !matches {
-                        break;
+                        _ => {}
                     }
                 }
-                pattern = pattern_chars.iter().collect();
+                if !matches {
+                    break;
+                }
             }
             if matches {
-                let length = pattern.len() as i32;
-                count += length;
+                count += pattern_length as i32;
                 break;
             }
         }
