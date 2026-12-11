@@ -7,54 +7,16 @@ char[][] input = [.. File.ReadAllLines("data.txt").Select(line => line.ToCharArr
 var numRows = input.Length;
 var numCols = input[0].Length;
 
-Dictionary<string, char> chunkPatterns = new()
+Dictionary<char, Connections> charConnections = new()
 {
-    ["""
-    ?(#L)?
-    #.?
-    ???
-    """] = 'F',
-
-    ["""
-    ?##
-    ?.#
-    ???
-    """] = '7',
-
-    ["""
-    ???
-    ?.(#F)
-    ?(#7)?
-    """] = 'J',
-
-    ["""
-    ???
-    #.?
-    ?(#F)?
-    
-    """] = 'L',
-
-    ["""
-    ???
-    (-FL).(-7J)
-    ???
-    
-    """] = '-',
-
-    ["""
-    ?(|F7)?
-    ?.?
-    ?(|LJ)?
-    
-    """] = '|',
-
-    ["""
-    ???
-    |.|
-    ???
-    
-    """] = '|',
-    
+    ['#'] = new Obstruction(),
+    ['.'] = new DamagedTrace(),
+    ['|'] = new VerticalTrace(),
+    ['-'] = new HorizontalTrace(),
+    ['F'] = new FTrace(),
+    ['7'] = new SevenTrace(),
+    ['L'] = new LTrace(),
+    ['J'] = new JTrace()
 };
 
 Console.WriteLine($"Rows: {numRows} Cols: {numCols}");
@@ -83,7 +45,7 @@ while (true)
 Console.WriteLine($"Changes: {totalChanges}");
 
 var score = CalculateScore();
-PrintInput(input);
+//PrintInput(input);
 
 Console.WriteLine($"Part 1: {score}");
 
@@ -96,16 +58,76 @@ int Pass()
             if (input[row][col] != '.')
                 continue;
 
-            var c = GetChunk(row, col);
-                //Console.WriteLine($"row: {row} col {col}");
-                //PrintChunk(c);
-            foreach (var (pattern, replacement) in chunkPatterns)
+            var chunk = GetChunk(row, col);
+
+            foreach (var (character, c) in charConnections)
             {
-                if (!MatchesChunk(c, pattern))
+                if (character is '.' or '#')
                     continue;
 
+                bool compatible = false;
 
-                input[row][col] = replacement;
+                if (c is VerticalTrace)
+                {
+                    compatible =
+                        (chunk.Top.ConnectsDown &&
+                        chunk.Bottom.ConnectsUp)
+                        ||
+                        chunk.Left is not DamagedTrace && !chunk.Left.ConnectsRight &&
+                        chunk.Right is not DamagedTrace && !chunk.Right.ConnectsLeft;
+                        
+                }
+                else if (c is HorizontalTrace)
+                {
+                    compatible =
+                        (chunk.Left.ConnectsRight &&
+                        chunk.Right.ConnectsLeft)
+                        ||
+                        chunk.Top is not DamagedTrace && !chunk.Top.ConnectsDown &&
+                        chunk.Bottom is not DamagedTrace && !chunk.Bottom.ConnectsUp;
+                        
+                }
+                else if (c is FTrace)
+                {
+                    compatible =
+                        (chunk.Right.ConnectsLeft &&
+                        chunk.Bottom.ConnectsUp)
+                        ||
+                        chunk.Top is not DamagedTrace && !chunk.Top.ConnectsDown &&
+                        chunk.Left is not DamagedTrace && !chunk.Left.ConnectsRight;
+                }
+                else if (c is JTrace)
+                {
+                    compatible =
+                        (chunk.Left.ConnectsRight &&
+                        chunk.Top.ConnectsDown)
+                        ||
+                        chunk.Bottom is not DamagedTrace && !chunk.Bottom.ConnectsUp &&
+                        chunk.Right is not DamagedTrace && !chunk.Right.ConnectsLeft;
+                }
+                else if (c is SevenTrace)
+                {
+                    compatible =
+                        (chunk.Left.ConnectsRight &&
+                        chunk.Bottom.ConnectsUp)
+                        ||
+                        chunk.Top is not DamagedTrace && !chunk.Top.ConnectsDown &&
+                        chunk.Right is not DamagedTrace && !chunk.Right.ConnectsLeft;
+                }
+                else if (c is LTrace)
+                {
+                    compatible =
+                        (chunk.Right.ConnectsLeft &&
+                        chunk.Top.ConnectsDown)
+                        ||
+                        chunk.Bottom is not DamagedTrace && !chunk.Bottom.ConnectsUp &&
+                        chunk.Left is not DamagedTrace && !chunk.Left.ConnectsRight;
+                }
+
+                if (!compatible)
+                    continue;
+
+                input[row][col] = character;
                 changes++;
                 break;
             }
@@ -128,15 +150,11 @@ Chunk GetChunk(int row, int col)
 
     var chunk = new Chunk
     (
-        TopLeft: points[0][0],
-        TopMiddle: points[0][1],
-        TopRight: points[0][2],
-        MiddleLeft: points[1][0],
-        MiddleMiddle: points[1][1],
-        MiddleRight: points[1][2],
-        BottomLeft: points[2][0],
-        BottomMiddle: points[2][1],
-        BottomRight: points[2][2]
+        Top: charConnections[points[0][1]],
+        Left: charConnections[points[1][0]],
+        Centre: charConnections[points[1][1]],
+        Right: charConnections[points[1][2]],
+        Bottom: charConnections[points[2][1]]
     );
 
     return chunk;
@@ -159,61 +177,10 @@ long CalculateScore()
 void PrintChunk(Chunk chunk)
 {
     Console.WriteLine("");
-    Console.WriteLine($"{chunk.TopLeft}{chunk.TopMiddle}{chunk.TopRight}");
-    Console.WriteLine($"{chunk.MiddleLeft}{chunk.MiddleMiddle}{chunk.MiddleRight}");
-    Console.WriteLine($"{chunk.BottomLeft}{chunk.BottomMiddle}{chunk.BottomRight}");
+    Console.WriteLine($" {chunk.Top.Character} ");
+    Console.WriteLine($"{chunk.Left.Character}{chunk.Centre.Character}{chunk.Right.Character}");
+    Console.WriteLine($" {chunk.Bottom.Character} ");
     Console.WriteLine("");
-}
-
-bool MatchesChunk(Chunk chunk, string pattern)
-{
-    var rows = pattern.Trim().Replace("\r", "").Split('\n');
-    if (rows.Length != 3)
-        throw new ArgumentException("Chunk patterns must contain exactly 3 rows.");
-
-    char[][] actual =
-    [
-        [chunk.TopLeft, chunk.TopMiddle, chunk.TopRight],
-        [chunk.MiddleLeft, chunk.MiddleMiddle, chunk.MiddleRight],
-        [chunk.BottomLeft, chunk.BottomMiddle, chunk.BottomRight]
-    ];
-
-    for (var row = 0; row < 3; row++)
-    {
-        var patternIndex = 0;
-
-        for (var col = 0; col < 3; col++)
-        {
-            if (patternIndex >= rows[row].Length)
-                throw new ArgumentException("Each chunk pattern row must contain exactly 3 pattern positions.");
-
-            if (rows[row][patternIndex] == '(')
-            {
-                var closingIndex = rows[row].IndexOf(')', patternIndex + 1);
-                if (closingIndex < 0)
-                    throw new ArgumentException("Chunk pattern character groups must end with ')'.");
-
-                var choices = rows[row].Substring(patternIndex + 1, closingIndex - patternIndex - 1);
-                if (!choices.Contains(actual[row][col]))
-                    return false;
-
-                patternIndex = closingIndex + 1;
-            }
-            else
-            {
-                var patternChar = rows[row][patternIndex];
-                if (patternChar != '?' && patternChar != actual[row][col])
-                    return false;
-
-                patternIndex++;
-            }
-        }
-
-        if (patternIndex != rows[row].Length)
-            throw new ArgumentException("Each chunk pattern row must contain exactly 3 pattern positions.");
-    }
-
-    return true;
 }
 
 void PrintInput(char[][] grid)
@@ -225,4 +192,15 @@ void PrintInput(char[][] grid)
 }
 
 record Point(int Y, int X);
-record Chunk(char TopLeft, char TopMiddle, char TopRight, char MiddleLeft, char MiddleMiddle, char MiddleRight, char BottomLeft, char BottomMiddle, char BottomRight);
+record Chunk(Connections Top, Connections Left, Connections Centre, Connections Right, Connections Bottom);
+
+abstract record Connections(char Character, bool ConnectsLeft, bool ConnectsRight, bool ConnectsUp, bool ConnectsDown);
+
+record Obstruction() : Connections('#', false, false, false, false);
+record DamagedTrace() : Connections('.', false, false, false, false);
+record VerticalTrace() : Connections('|', false, false, true, true);
+record HorizontalTrace() : Connections('-', true, true, false, false);
+record FTrace() : Connections('F', false, true, false, true);
+record SevenTrace() : Connections('7', true, false, false, true);
+record LTrace() : Connections('L', false, true, true, false);
+record JTrace() : Connections('J', true, false, true, false);
