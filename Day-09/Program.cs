@@ -6,6 +6,8 @@ char[][] input = [.. File.ReadAllLines("data.txt").Select(line => line.ToCharArr
 
 var numRows = input.Length;
 var numCols = input[0].Length;
+var obstructionCount = GetObstructionCount();
+var totalTileCount = numRows * numCols - obstructionCount;
 
 Dictionary<char, Connections> charConnections = new()
 {
@@ -19,7 +21,7 @@ Dictionary<char, Connections> charConnections = new()
     ['J'] = new JTrace()
 };
 
-Console.WriteLine($"Rows: {numRows} Cols: {numCols}");
+Console.WriteLine($"Rows: {numRows} Cols: {numCols} Obstructions: {obstructionCount} Tiles: {totalTileCount}");
 
 /*
 # is an obstruction; no traces can pass through this tile.
@@ -31,7 +33,8 @@ F connects to the tile below it and the tile to the right.
 L connects to the tile above it and the tile to the right.
 J connects to the tile above it and the tile to the left.
 */
-
+var allDamaged = AllDamaged(input, numRows, numCols);
+Console.WriteLine($"All Damaged: {allDamaged.Count}");
 var totalChanges = 0;
 while (true)
 {
@@ -43,11 +46,105 @@ while (true)
 }
 
 Console.WriteLine($"Changes: {totalChanges}");
-
 var score = CalculateScore();
-//PrintInput(input);
-
 Console.WriteLine($"Part 1: {score}");
+
+allDamaged = AllDamaged(input, numRows, numCols);
+Console.WriteLine($"All Damaged: {allDamaged.Count}");
+
+Pass2(0);
+var score2 = CalculateScore();
+
+allDamaged = AllDamaged(input, numRows, numCols);
+Console.WriteLine($"All Damaged: {allDamaged.Count}");
+
+Console.WriteLine($"Part 2: {score2}");
+
+bool Pass2(int allDamagedIndex)
+{
+    if (allDamagedIndex == allDamaged.Count)
+        return true;
+
+    var point = allDamaged[allDamagedIndex];
+
+    var chunk = GetChunk(point.Y, point.X);
+    var compatibles = new List<Connections>();
+
+    foreach (var (character, c) in charConnections.Where(x => !(x.Key is '.' or '#')))
+    {
+        if (c is VerticalTrace)
+        {
+            if (
+                (chunk.Top is DamagedTrace || chunk.Top.ConnectsDown) &&
+                (chunk.Bottom is DamagedTrace || chunk.Bottom.ConnectsUp) &&
+                (chunk.Left is DamagedTrace || !chunk.Left.ConnectsRight) &&
+                (chunk.Right is DamagedTrace || !chunk.Right.ConnectsLeft))
+                    compatibles.Add(c);
+
+        }
+        else if (c is HorizontalTrace)
+        {
+            if (
+                (chunk.Left is DamagedTrace || chunk.Left.ConnectsRight) &&
+                (chunk.Right is DamagedTrace || chunk.Right.ConnectsLeft) &&
+                (chunk.Top is DamagedTrace || !chunk.Top.ConnectsDown) &&
+                (chunk.Bottom is DamagedTrace || !chunk.Bottom.ConnectsUp))
+                    compatibles.Add(c);
+        }
+        else if (c is FTrace)
+        {
+            if (
+                (chunk.Left is DamagedTrace || !chunk.Left.ConnectsRight) &&
+                (chunk.Right is DamagedTrace || chunk.Right.ConnectsLeft) &&
+                (chunk.Bottom is DamagedTrace || chunk.Bottom.ConnectsUp) &&
+                (chunk.Top is DamagedTrace || !chunk.Top.ConnectsDown))
+                    compatibles.Add(c);
+        }
+        else if (c is JTrace)
+        {
+            if (
+                (chunk.Left is DamagedTrace || chunk.Left.ConnectsRight) &&
+                (chunk.Right is DamagedTrace || !chunk.Right.ConnectsLeft) &&
+                (chunk.Bottom is DamagedTrace || !chunk.Bottom.ConnectsUp) &&
+                (chunk.Top is DamagedTrace || chunk.Top.ConnectsDown))
+                    compatibles.Add(c);
+        }
+        else if (c is SevenTrace)
+        {
+            if (
+                (chunk.Left is DamagedTrace || chunk.Left.ConnectsRight) &&
+                (chunk.Right is DamagedTrace || !chunk.Right.ConnectsLeft) &&
+                (chunk.Bottom is DamagedTrace || chunk.Bottom.ConnectsUp) &&
+                (chunk.Top is DamagedTrace || !chunk.Top.ConnectsDown))
+                    compatibles.Add(c);
+        }
+        else if (c is LTrace)
+        {
+            if (
+                (chunk.Left is DamagedTrace || !chunk.Left.ConnectsRight) &&
+                (chunk.Right is DamagedTrace || chunk.Right.ConnectsLeft) &&
+                (chunk.Bottom is DamagedTrace || !chunk.Bottom.ConnectsUp) &&
+                (chunk.Top is DamagedTrace || chunk.Top.ConnectsDown))
+                    compatibles.Add(c);
+        }
+    }
+
+    foreach (var compatible in compatibles)
+    {
+        input[point.Y][point.X] = compatible.Character;
+
+        if (CheckForCycle(point))
+        {
+            input[point.Y][point.X] = '.';
+            continue;
+        }
+
+        if (Pass2(allDamagedIndex + 1))
+            return true;
+    }
+    input[point.Y][point.X] = '.';
+    return false;
+}
 
 int Pass()
 {
@@ -75,7 +172,7 @@ int Pass()
                         ||
                         chunk.Left is not DamagedTrace && !chunk.Left.ConnectsRight &&
                         chunk.Right is not DamagedTrace && !chunk.Right.ConnectsLeft;
-                        
+
                 }
                 else if (c is HorizontalTrace)
                 {
@@ -85,7 +182,7 @@ int Pass()
                         ||
                         chunk.Top is not DamagedTrace && !chunk.Top.ConnectsDown &&
                         chunk.Bottom is not DamagedTrace && !chunk.Bottom.ConnectsUp;
-                        
+
                 }
                 else if (c is FTrace)
                 {
@@ -164,7 +261,14 @@ long CalculateScore()
 {
     Dictionary<char, int> printCosts = new()
     {
-        ['|'] = 2, ['-'] = 3, ['F'] = 5, ['7'] = 7, ['L'] = 11, ['J'] = 13, ['#'] = 0, ['.'] = 0
+        ['|'] = 2,
+        ['-'] = 3,
+        ['F'] = 5,
+        ['7'] = 7,
+        ['L'] = 11,
+        ['J'] = 13,
+        ['#'] = 0,
+        ['.'] = 0
     };
 
     var score = 0L;
@@ -172,6 +276,64 @@ long CalculateScore()
         for (var col = 0; col < numCols; col++)
             score += printCosts[input[row][col]] * (1 + row + col * 1000);
     return score;
+}
+
+long GetObstructionCount()
+{
+    var count = 0L;
+    for (var row = 0; row < numRows; row++)
+        for (var col = 0; col < numCols; col++)
+        {
+            if (input[row][col] == '#')
+                count++;
+        }
+    return count;
+}
+
+bool CheckForCycle(Point startPoint)
+{
+    var visited = new HashSet<Point>();
+    Direction? previouslyWent = null;
+    var point = startPoint;
+
+    while (true)
+    {
+        if (visited.Contains(point))
+            return true;
+
+        visited.Add(point);
+
+        if (visited.Count == totalTileCount)
+            return false;
+
+        var c = input[point.Y][point.X];
+
+        if (c == '.')
+            return false;
+
+        var connections = charConnections[c];
+
+        if (connections.ConnectsUp && previouslyWent != Direction.Down)
+        {
+            point = new Point(point.Y - 1, point.X);
+            previouslyWent = Direction.Up;
+        }
+        else if (connections.ConnectsDown && previouslyWent != Direction.Up)
+        {
+            point = new Point(point.Y + 1, point.X);
+            previouslyWent = Direction.Down;
+        }
+        else if (connections.ConnectsRight && previouslyWent != Direction.Left)
+        {
+            point = new Point(point.Y, point.X + 1);
+            previouslyWent = Direction.Right;
+        }
+        else if (connections.ConnectsLeft && previouslyWent != Direction.Right)
+        {
+            point = new Point(point.Y, point.X - 1);
+            previouslyWent = Direction.Left;
+        }
+    }
 }
 
 void PrintChunk(Chunk chunk)
@@ -191,6 +353,20 @@ void PrintInput(char[][] grid)
     Console.WriteLine("");
 }
 
+static List<Point> AllDamaged(char[][] input, int numRows, int numCols)
+{
+    var allDamaged = new List<Point>();
+    for (var row = 0; row < numRows; row++)
+        for (var col = 0; col < numCols; col++)
+        {
+            var c = input[row][col];
+            if (c == '.')
+                allDamaged.Add(new Point(row, col));
+        }
+
+    return allDamaged;
+}
+
 record Point(int Y, int X);
 record Chunk(Connections Top, Connections Left, Connections Centre, Connections Right, Connections Bottom);
 
@@ -204,3 +380,11 @@ record FTrace() : Connections('F', false, true, false, true);
 record SevenTrace() : Connections('7', true, false, false, true);
 record LTrace() : Connections('L', false, true, true, false);
 record JTrace() : Connections('J', true, false, true, false);
+
+enum Direction
+{
+    Up,
+    Down,
+    Left,
+    Right
+}
